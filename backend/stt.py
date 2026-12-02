@@ -5,14 +5,19 @@ import threading
 import time
 from pathlib import Path
 
+from config import LLAMA_DIR, WHISPER_DIR
+
 
 def _registrar_dlls_nvidia() -> None:
-    """En Windows, agrega las DLL de cuBLAS y cuDNN instaladas con pip."""
+    """En Windows, agrega las DLL de cuBLAS/cuDNN (pip en desarrollo, carpeta interna en el .exe)."""
     if os.name != "nt":
         return
-    base = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
-    for sub in ("cublas", "cudnn", "cuda_runtime", "cuda_nvrtc"):
-        carpeta = base / sub / "bin"
+    bases = [Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"]
+    if getattr(sys, "frozen", False):
+        bases.insert(0, Path(sys._MEIPASS) / "nvidia")
+    carpetas = [b / sub / "bin" for b in bases for sub in ("cublas", "cudnn", "cuda_runtime", "cuda_nvrtc")]
+    carpetas.append(LLAMA_DIR)  # cuBLAS de llama.cpp (evita duplicarlo en el instalador)
+    for carpeta in carpetas:
         if carpeta.is_dir():
             os.add_dll_directory(str(carpeta))
             os.environ["PATH"] = str(carpeta) + os.pathsep + os.environ.get("PATH", "")
@@ -21,8 +26,6 @@ def _registrar_dlls_nvidia() -> None:
 _registrar_dlls_nvidia()
 
 from faster_whisper import WhisperModel  # noqa: E402  (despues de registrar las DLL)
-
-from config import WHISPER_DIR  # noqa: E402
 
 _modelo: WhisperModel | None = None
 _candado = threading.Lock()
@@ -47,4 +50,3 @@ def transcribir(ruta_audio: str, idioma: str | None = None) -> dict:
         "probabilidad": round(info.language_probability, 3),
         "ms": round((time.perf_counter() - inicio) * 1000),
     }
-
