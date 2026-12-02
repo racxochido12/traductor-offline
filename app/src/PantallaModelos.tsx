@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export default function PantallaModelos({ onListo }: { onListo: () => void }) {
-  const [ruta, setRuta] = useState("G:\\Proyectos\\traductor-offline\\models");
+  const [ruta, setRuta] = useState("C:\\TraductorOffline\\models");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
@@ -47,5 +47,6 @@ export default function PantallaModelos({ onListo }: { onListo: () => void }) {
     </div>
   );
 }
+
 
 
