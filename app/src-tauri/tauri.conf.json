@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Traductor Offline", "minWidth": 800, "minHeight": 600, "center": true,
+        "title": "Traductor Offline", "minWidth": 800, "minHeight": 600, "center": true, "dragDropEnabled": false,
         "width": 1100,
         "height": 760
       }

@@ -10,6 +10,7 @@ from lingua import IsoCode639_1, Language, LanguageDetectorBuilder
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+import ocr
 import stt
 import tts
 from config import IDIOMAS, LLAMA_HEALTH_URL, LLAMA_URL, MAX_CARACTERES, ORIGENES_PERMITIDOS
@@ -131,3 +132,23 @@ async def hablar(p: PeticionHablar):
     except Exception as e:
         raise HTTPException(500, f"Error al generar la voz: {e}")
     return Response(content=datos, media_type="audio/wav", headers={"X-Tiempo-Ms": str(ms)})
+
+
+@app.post("/ocr")
+async def leer_imagen(imagen: UploadFile = File(...), idioma: str = Form("auto")):
+    """Recibe una imagen (png, jpg, webp...) y devuelve el texto que contiene."""
+    if idioma != "auto" and idioma not in IDIOMAS:
+        raise HTTPException(400, f"Idioma no soportado: {idioma}")
+    datos = await imagen.read()
+    if not datos:
+        raise HTTPException(400, "La imagen esta vacia")
+    sufijo = Path(imagen.filename or "imagen.png").suffix or ".png"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=sufijo) as tmp:
+        tmp.write(datos)
+        ruta = tmp.name
+    try:
+        return await run_in_threadpool(ocr.leer, ruta, None if idioma == "auto" else idioma)
+    except Exception as e:
+        raise HTTPException(500, f"Error al leer la imagen: {e}")
+    finally:
+        os.remove(ruta)

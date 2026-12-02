@@ -25,3 +25,7 @@ WHISPER_DIR = Path(__file__).resolve().parent.parent / "models" / "whisper-large
 
 # Modelos de texto a voz (Kokoro + Piper aleman). Corren en CPU, no usan VRAM.
 TTS_DIR = Path(__file__).resolve().parent.parent / "models" / "tts"
+
+# OCR (texto en imagenes) con Tesseract. Los modelos de alta precision viven en el proyecto.
+TESSERACT_EXE = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+TESSDATA_DIR = Path(__file__).resolve().parent.parent / "models" / "tessdata"

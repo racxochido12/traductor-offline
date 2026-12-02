@@ -1,6 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import "./App.css";
-import { hablar, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Idioma, type Salud } from "./api";
+import { hablar, leerImagen, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Idioma, type Salud } from "./api";
 
 const MAX = 5000;
 const MAX_SEGUNDOS = 120;
@@ -150,6 +150,40 @@ export default function App() {
     }
   };
 
+  const [leyendo, setLeyendo] = useState(false);
+  const [infoOcr, setInfoOcr] = useState<string | null>(null);
+  const inputImagen = useRef<HTMLInputElement | null>(null);
+
+  // OCR: lee el texto de una imagen y lo pone en el panel izquierdo
+  const procesarImagen = async (archivo: Blob, nombreArchivo = "imagen.png") => {
+    setError(null);
+    setLeyendo(true);
+    try {
+      const r = await leerImagen(archivo, origen, nombreArchivo);
+      setInfoOcr(`OCR ${r.modelo_ocr.includes("+") ? "latino" : r.modelo_ocr} · ${Math.round(r.confianza)}% · ${r.ms} ms`);
+      if (r.texto) setTexto(r.texto.slice(0, MAX));
+      else setError("No se encontró texto en la imagen");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLeyendo(false);
+    }
+  };
+
+  // Pegar una captura con Ctrl + V en cualquier parte de la app
+  useEffect(() => {
+    const alPegar = (e: ClipboardEvent) => {
+      const item = Array.from(e.clipboardData?.items ?? []).find((i) => i.type.startsWith("image/"));
+      const archivo = item?.getAsFile();
+      if (archivo) {
+        e.preventDefault();
+        procesarImagen(archivo, archivo.name || "captura.png");
+      }
+    };
+    window.addEventListener("paste", alPegar);
+    return () => window.removeEventListener("paste", alPegar);
+  });
+
   const estado = !salud
     ? { t: "API desconectada", c: "bg-red-500" }
     : salud.motor_traduccion === "ok"
@@ -192,15 +226,42 @@ export default function App() {
         </div>
 
         <div className="grid flex-1 grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="flex flex-col bg-zinc-900 border border-zinc-800 rounded-xl focus-within:border-sky-600">
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = Array.from(e.dataTransfer.files).find((x) => x.type.startsWith("image/"));
+              if (f) procesarImagen(f, f.name);
+            }}
+            className="flex flex-col bg-zinc-900 border border-zinc-800 rounded-xl focus-within:border-sky-600"
+          >
             <textarea
               value={texto}
               onChange={(e) => setTexto(e.target.value.slice(0, MAX))}
-              placeholder={transcribiendo ? "Transcribiendo tu voz..." : "Escribe, pega el texto o presiona 🎤 Hablar..."}
+              placeholder={transcribiendo ? "Transcribiendo tu voz..." : "Escribe, habla con 🎤, o pega una captura con Ctrl + V..."}
               autoFocus
               className="flex-1 min-h-64 resize-none bg-transparent p-4 text-lg outline-none"
             />
             <div className="flex justify-between items-center px-4 py-2 text-xs text-zinc-500 border-t border-zinc-800">
+              <input
+                ref={inputImagen}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) procesarImagen(f, f.name);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                onClick={() => inputImagen.current?.click()}
+                disabled={leyendo}
+                title="Leer texto de una imagen (también puedes pegar una captura con Ctrl + V o arrastrar una imagen)"
+                className="rounded-full px-3 py-1 text-sm border border-zinc-700 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-40"
+              >
+                🖼️ {leyendo ? "Leyendo..." : "Imagen"}
+              </button>
               <button onClick={() => setTexto("")} disabled={!texto} className="hover:text-zinc-200 disabled:opacity-30">
                 Borrar
               </button>
@@ -214,7 +275,7 @@ export default function App() {
               >
                 🎤 {grabando ? `Detener (${segundos}s)` : transcribiendo ? "Transcribiendo..." : "Hablar"}
               </button>
-              <span>{texto.length} / {MAX}</span>
+              <span>{infoOcr ? `${infoOcr} | ` : ""}{texto.length} / {MAX}</span>
             </div>
           </div>
 
@@ -241,4 +302,6 @@ export default function App() {
     </div>
   );
 }
+
+
 

@@ -58,3 +58,13 @@ export async function hablar(texto: string, idioma: string): Promise<Blob> {
   }
   return r.blob();
 }
+
+export type ResultadoOcr = { texto: string; modelo_ocr: string; confianza: number; ms: number };
+
+export function leerImagen(imagen: Blob, idioma: string, nombre = "imagen.png") {
+  const datos = new FormData();
+  datos.append("imagen", imagen, nombre);
+  datos.append("idioma", idioma);
+  return pedir<ResultadoOcr>("/ocr", { method: "POST", body: datos });
+}
+
