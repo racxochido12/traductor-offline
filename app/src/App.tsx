@@ -1,6 +1,8 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import Historial from "./Historial";
+import PantallaModelos from "./PantallaModelos";
+import { invoke } from "@tauri-apps/api/core";
 import { guardarHistorial, hablar, leerImagen, marcarFavorito, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Entrada, type Idioma, type Salud } from "./api";
 
 const MAX = 5000;
@@ -27,11 +29,29 @@ export default function App() {
 
   // Cargar idiomas y revisar el estado del motor cada 5 segundos
   useEffect(() => {
-    obtenerIdiomas().then(setIdiomas).catch(() => setError("No se pudo conectar con la API (puerto 8765)"));
+    // La API empaquetada tarda unos segundos en arrancar: reintentar cada 2 s (hasta 2 min)
+    let cancelado = false;
+    const cargarIdiomas = (intento = 0) => {
+      obtenerIdiomas()
+        .then((lista) => {
+          if (cancelado) return;
+          setIdiomas(lista);
+          setError(null);
+        })
+        .catch(() => {
+          if (cancelado) return;
+          if (intento < 60) setTimeout(() => cargarIdiomas(intento + 1), 2000);
+          else setError("No se pudo conectar con la API (puerto 8765)");
+        });
+    };
+    cargarIdiomas();
     const revisar = () => obtenerSalud().then(setSalud).catch(() => setSalud(null));
     revisar();
     const id = setInterval(revisar, 5000);
-    return () => clearInterval(id);
+    return () => {
+      cancelado = true;
+      clearInterval(id);
+    };
   }, []);
 
   // Traduccion automatica: espera 600 ms despues de que dejas de escribir
@@ -216,8 +236,15 @@ export default function App() {
     setHistorialAbierto(false);
   };
 
+  const [estadoServicios, setEstadoServicios] = useState("desarrollo");
+  useEffect(() => {
+    invoke<string>("estado_servicios").then(setEstadoServicios).catch(() => setEstadoServicios("desarrollo"));
+  }, []);
+
   const estado = !salud
-    ? { t: "API desconectada", c: "bg-red-500" }
+    ? idiomas.length
+      ? { t: "API desconectada", c: "bg-red-500" }
+      : { t: "Iniciando motores...", c: "bg-amber-500 animate-pulse" }
     : salud.motor_traduccion === "ok"
       ? { t: "Motor listo (GPU)", c: "bg-emerald-500" }
       : { t: "Motor apagado", c: "bg-amber-500" };
@@ -347,6 +374,10 @@ export default function App() {
           </div>
         </div>
       </main>
+      {estadoServicios === "sin_modelos" && <PantallaModelos onListo={() => setEstadoServicios("iniciados")} />}
+      {estadoServicios.startsWith("error") && (
+        <div className="fixed bottom-4 left-4 right-4 z-[60] rounded-lg bg-red-900/90 p-3 text-sm">{estadoServicios}</div>
+      )}
       <Historial
         abierto={historialAbierto}
         onCerrar={() => setHistorialAbierto(false)}
@@ -357,6 +388,8 @@ export default function App() {
     </div>
   );
 }
+
+
 
 
 

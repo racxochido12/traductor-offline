@@ -9,3 +9,5 @@ app/dist/
 app/src-tauri/target/
 *.log
 pruebas/
+backend/build/
+backend/dist/
