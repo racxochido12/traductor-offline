@@ -1,8 +1,9 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import "./App.css";
-import { obtenerIdiomas, obtenerSalud, traducir, type Idioma, type Salud } from "./api";
+import { obtenerIdiomas, obtenerSalud, transcribir, traducir, type Idioma, type Salud } from "./api";
 
 const MAX = 5000;
+const MAX_SEGUNDOS = 120;
 
 export default function App() {
   const [idiomas, setIdiomas] = useState<Idioma[]>([]);
@@ -16,7 +17,12 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [salud, setSalud] = useState<Salud | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const [grabando, setGrabando] = useState(false);
+  const [segundos, setSegundos] = useState(0);
+  const [transcribiendo, setTranscribiendo] = useState(false);
   const controlador = useRef<AbortController | null>(null);
+  const grabador = useRef<MediaRecorder | null>(null);
+  const reloj = useRef<number | null>(null);
 
   // Cargar idiomas y revisar el estado del motor cada 5 segundos
   useEffect(() => {
@@ -34,7 +40,6 @@ export default function App() {
       setResultado("");
       setDetectado(null);
       setMs(null);
-      setError(null);
       return;
     }
     const t = setTimeout(async () => {
@@ -56,6 +61,50 @@ export default function App() {
     }, 600);
     return () => clearTimeout(t);
   }, [texto, origen, destino]);
+
+  // Detener la grabacion automaticamente al llegar al limite
+  useEffect(() => {
+    if (grabando && segundos >= MAX_SEGUNDOS) grabador.current?.stop();
+  }, [grabando, segundos]);
+
+  const iniciarGrabacion = async () => {
+    setError(null);
+    try {
+      const flujo = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const tipo = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
+      const rec = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined);
+      const trozos: Blob[] = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) trozos.push(e.data);
+      };
+      rec.onstop = async () => {
+        flujo.getTracks().forEach((pista) => pista.stop());
+        if (reloj.current) window.clearInterval(reloj.current);
+        setGrabando(false);
+        const audio = new Blob(trozos, { type: rec.mimeType || "audio/webm" });
+        if (audio.size === 0) return;
+        setTranscribiendo(true);
+        try {
+          const r = await transcribir(audio, origen);
+          if (r.texto) setTexto(r.texto.slice(0, MAX));
+          else setError("No se detectó voz en la grabación");
+        } catch (e) {
+          setError((e as Error).message);
+        } finally {
+          setTranscribiendo(false);
+        }
+      };
+      grabador.current = rec;
+      rec.start();
+      setSegundos(0);
+      setGrabando(true);
+      reloj.current = window.setInterval(() => setSegundos((s) => s + 1), 1000);
+    } catch {
+      setError("No se pudo acceder al micrófono. Revisa los permisos de micrófono de Windows.");
+    }
+  };
+
+  const detenerGrabacion = () => grabador.current?.stop();
 
   const nombre = (c: string) => idiomas.find((i) => i.codigo === c)?.nombre ?? c;
   const origenReal = origen === "auto" ? detectado : origen;
@@ -119,13 +168,23 @@ export default function App() {
             <textarea
               value={texto}
               onChange={(e) => setTexto(e.target.value.slice(0, MAX))}
-              placeholder="Escribe o pega el texto aquí..."
+              placeholder={transcribiendo ? "Transcribiendo tu voz..." : "Escribe, pega el texto o presiona 🎤 Hablar..."}
               autoFocus
               className="flex-1 min-h-64 resize-none bg-transparent p-4 text-lg outline-none"
             />
             <div className="flex justify-between items-center px-4 py-2 text-xs text-zinc-500 border-t border-zinc-800">
               <button onClick={() => setTexto("")} disabled={!texto} className="hover:text-zinc-200 disabled:opacity-30">
                 Borrar
+              </button>
+              <button
+                onClick={grabando ? detenerGrabacion : iniciarGrabacion}
+                disabled={transcribiendo}
+                title={grabando ? "Detener grabación" : "Hablar"}
+                className={`rounded-full px-3 py-1 text-sm transition ${
+                  grabando ? "bg-red-600 text-white animate-pulse" : "border border-zinc-700 hover:bg-zinc-800 hover:text-zinc-200"
+                } disabled:opacity-40`}
+              >
+                🎤 {grabando ? `Detener (${segundos}s)` : transcribiendo ? "Transcribiendo..." : "Hablar"}
               </button>
               <span>{texto.length} / {MAX}</span>
             </div>

@@ -30,3 +30,12 @@ export function traducir(texto: string, origen: string, destino: string, signal?
     signal,
   });
 }
+
+export type Transcripcion = { texto: string; idioma: string; probabilidad: number; ms: number };
+
+export function transcribir(audio: Blob, idioma: string) {
+  const datos = new FormData();
+  datos.append("audio", audio, "grabacion.webm");
+  datos.append("idioma", idioma);
+  return pedir<Transcripcion>("/transcribir", { method: "POST", body: datos });
+}
