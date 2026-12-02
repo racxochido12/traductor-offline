@@ -1,0 +1,89 @@
+﻿import time
+
+import httpx
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from lingua import IsoCode639_1, Language, LanguageDetectorBuilder
+from pydantic import BaseModel, Field
+
+from config import IDIOMAS, LLAMA_HEALTH_URL, LLAMA_URL, MAX_CARACTERES, ORIGENES_PERMITIDOS
+
+app = FastAPI(title="Traductor Offline API", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=ORIGENES_PERMITIDOS,
+                   allow_methods=["*"], allow_headers=["*"])
+
+# Detector de idioma limitado a los 3 idiomas configurados (mas preciso y rapido)
+_lenguas = [Language.from_iso_code_639_1(getattr(IsoCode639_1, c.upper())) for c in IDIOMAS]
+detector = LanguageDetectorBuilder.from_languages(*_lenguas).build()
+
+
+class PeticionTraducir(BaseModel):
+    texto: str = Field(min_length=1, max_length=MAX_CARACTERES)
+    origen: str = "auto"
+    destino: str
+
+
+class PeticionDetectar(BaseModel):
+    texto: str = Field(min_length=1, max_length=MAX_CARACTERES)
+
+
+def detectar_idioma(texto: str) -> str | None:
+    lengua = detector.detect_language_of(texto)
+    return lengua.iso_code_639_1.name.lower() if lengua else None
+
+
+@app.get("/health")
+async def health():
+    try:
+        async with httpx.AsyncClient(timeout=3) as cliente:
+            r = await cliente.get(LLAMA_HEALTH_URL)
+        motor = "ok" if r.status_code == 200 else f"error {r.status_code}"
+    except httpx.HTTPError:
+        motor = "apagado"
+    return {"api": "ok", "motor_traduccion": motor}
+
+
+@app.get("/idiomas")
+def idiomas():
+    return {"idiomas": [{"codigo": c, "nombre": n} for c, n in IDIOMAS.items()]}
+
+
+@app.post("/detectar")
+def detectar(p: PeticionDetectar):
+    return {"idioma": detectar_idioma(p.texto)}
+
+
+@app.post("/traducir")
+async def traducir(p: PeticionTraducir):
+    if p.destino not in IDIOMAS:
+        raise HTTPException(400, f"Idioma destino no soportado: {p.destino}")
+    origen = p.origen
+    if origen == "auto":
+        origen = detectar_idioma(p.texto)
+        if origen is None:
+            raise HTTPException(422, "No se pudo detectar el idioma del texto")
+    elif origen not in IDIOMAS:
+        raise HTTPException(400, f"Idioma origen no soportado: {origen}")
+
+    if origen == p.destino:
+        return {"traduccion": p.texto, "origen": origen, "destino": p.destino, "ms": 0}
+
+    cuerpo = {
+        "messages": [{"role": "user", "content": p.texto}],
+        "chat_template_kwargs": {"source_lang_code": origen, "target_lang_code": p.destino},
+        "temperature": 0,
+        "max_tokens": 2048,
+    }
+    inicio = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=120) as cliente:
+            r = await cliente.post(LLAMA_URL, json=cuerpo)
+            r.raise_for_status()
+    except httpx.ConnectError:
+        raise HTTPException(503, "El motor de traduccion (llama-server) no esta corriendo")
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Error del motor de traduccion: {e}")
+
+    traduccion = r.json()["choices"][0]["message"]["content"].strip()
+    ms = round((time.perf_counter() - inicio) * 1000)
+    return {"traduccion": traduccion, "origen": origen, "destino": p.destino, "ms": ms}

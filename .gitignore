@@ -1,0 +1,10 @@
+﻿# Pesados o generados: no van al repositorio
+models/
+engines/
+*.gguf
+.venv/
+__pycache__/
+app/node_modules/
+app/dist/
+app/src-tauri/target/
+*.log
