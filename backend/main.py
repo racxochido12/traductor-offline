@@ -1,18 +1,23 @@
-﻿import time
+﻿import os
+import tempfile
+import time
+from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from lingua import IsoCode639_1, Language, LanguageDetectorBuilder
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
+import stt
 from config import IDIOMAS, LLAMA_HEALTH_URL, LLAMA_URL, MAX_CARACTERES, ORIGENES_PERMITIDOS
 
-app = FastAPI(title="Traductor Offline API", version="0.1.0")
+app = FastAPI(title="Traductor Offline API", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGENES_PERMITIDOS,
                    allow_methods=["*"], allow_headers=["*"])
 
-# Detector de idioma limitado a los 3 idiomas configurados (mas preciso y rapido)
+# Detector de idioma limitado a los idiomas configurados (mas preciso y rapido)
 _lenguas = [Language.from_iso_code_639_1(getattr(IsoCode639_1, c.upper())) for c in IDIOMAS]
 detector = LanguageDetectorBuilder.from_languages(*_lenguas).build()
 
@@ -87,3 +92,23 @@ async def traducir(p: PeticionTraducir):
     traduccion = r.json()["choices"][0]["message"]["content"].strip()
     ms = round((time.perf_counter() - inicio) * 1000)
     return {"traduccion": traduccion, "origen": origen, "destino": p.destino, "ms": ms}
+
+
+@app.post("/transcribir")
+async def transcribir_audio(audio: UploadFile = File(...), idioma: str = Form("auto")):
+    """Recibe un audio (wav, webm, mp3...) y devuelve el texto y el idioma hablado."""
+    if idioma != "auto" and idioma not in IDIOMAS:
+        raise HTTPException(400, f"Idioma no soportado: {idioma}")
+    datos = await audio.read()
+    if not datos:
+        raise HTTPException(400, "El audio esta vacio")
+    sufijo = Path(audio.filename or "audio.webm").suffix or ".webm"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=sufijo) as tmp:
+        tmp.write(datos)
+        ruta = tmp.name
+    try:
+        return await run_in_threadpool(stt.transcribir, ruta, None if idioma == "auto" else idioma)
+    except Exception as e:
+        raise HTTPException(500, f"Error al transcribir: {e}")
+    finally:
+        os.remove(ruta)

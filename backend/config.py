@@ -18,3 +18,7 @@ MAX_CARACTERES = 5000
 # Origenes que pueden llamar a la API (Vite en desarrollo y Tauri en produccion)
 ORIGENES_PERMITIDOS = ["http://localhost:1420", "http://tauri.localhost", "tauri://localhost"]
 
+
+# Modelo de voz a texto (Whisper)
+from pathlib import Path
+WHISPER_DIR = Path(__file__).resolve().parent.parent / "models" / "whisper-large-v3-turbo"
