@@ -4,18 +4,19 @@ import time
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from lingua import IsoCode639_1, Language, LanguageDetectorBuilder
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 import stt
+import tts
 from config import IDIOMAS, LLAMA_HEALTH_URL, LLAMA_URL, MAX_CARACTERES, ORIGENES_PERMITIDOS
 
 app = FastAPI(title="Traductor Offline API", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGENES_PERMITIDOS,
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Tiempo-Ms"])
 
 # Detector de idioma limitado a los idiomas configurados (mas preciso y rapido)
 _lenguas = [Language.from_iso_code_639_1(getattr(IsoCode639_1, c.upper())) for c in IDIOMAS]
@@ -112,3 +113,21 @@ async def transcribir_audio(audio: UploadFile = File(...), idioma: str = Form("a
         raise HTTPException(500, f"Error al transcribir: {e}")
     finally:
         os.remove(ruta)
+
+
+class PeticionHablar(BaseModel):
+    texto: str = Field(min_length=1, max_length=MAX_CARACTERES)
+    idioma: str
+    velocidad: float = Field(1.0, ge=0.5, le=2.0)
+
+
+@app.post("/hablar")
+async def hablar(p: PeticionHablar):
+    """Convierte texto en voz y devuelve un archivo WAV."""
+    if p.idioma not in IDIOMAS:
+        raise HTTPException(400, f"Idioma no soportado: {p.idioma}")
+    try:
+        datos, ms = await run_in_threadpool(tts.sintetizar, p.texto, p.idioma, p.velocidad)
+    except Exception as e:
+        raise HTTPException(500, f"Error al generar la voz: {e}")
+    return Response(content=datos, media_type="audio/wav", headers={"X-Tiempo-Ms": str(ms)})

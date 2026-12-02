@@ -39,3 +39,22 @@ export function transcribir(audio: Blob, idioma: string) {
   datos.append("idioma", idioma);
   return pedir<Transcripcion>("/transcribir", { method: "POST", body: datos });
 }
+
+export async function hablar(texto: string, idioma: string): Promise<Blob> {
+  const r = await fetch(`${API}/hablar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texto, idioma }),
+  });
+  if (!r.ok) {
+    let detalle = `Error ${r.status}`;
+    try {
+      const j = await r.json();
+      if (j?.detail) detalle = String(j.detail);
+    } catch {
+      /* sin cuerpo JSON */
+    }
+    throw new Error(detalle);
+  }
+  return r.blob();
+}

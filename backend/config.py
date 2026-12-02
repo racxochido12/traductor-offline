@@ -22,3 +22,6 @@ ORIGENES_PERMITIDOS = ["http://localhost:1420", "http://tauri.localhost", "tauri
 # Modelo de voz a texto (Whisper)
 from pathlib import Path
 WHISPER_DIR = Path(__file__).resolve().parent.parent / "models" / "whisper-large-v3-turbo"
+
+# Modelos de texto a voz (Kokoro + Piper aleman). Corren en CPU, no usan VRAM.
+TTS_DIR = Path(__file__).resolve().parent.parent / "models" / "tts"

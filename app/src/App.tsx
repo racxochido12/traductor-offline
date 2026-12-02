@@ -1,6 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import "./App.css";
-import { obtenerIdiomas, obtenerSalud, transcribir, traducir, type Idioma, type Salud } from "./api";
+import { hablar, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Idioma, type Salud } from "./api";
 
 const MAX = 5000;
 const MAX_SEGUNDOS = 120;
@@ -122,6 +122,34 @@ export default function App() {
     setTimeout(() => setCopiado(false), 1500);
   };
 
+  const [reproduciendo, setReproduciendo] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Lee en voz alta la traduccion (Kokoro / Piper en la API)
+  const escuchar = async () => {
+    if (reproduciendo) {
+      audioRef.current?.pause();
+      setReproduciendo(false);
+      return;
+    }
+    if (!resultado) return;
+    setReproduciendo(true);
+    try {
+      const blob = await hablar(resultado, destino);
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => {
+        setReproduciendo(false);
+        URL.revokeObjectURL(url);
+      };
+      await audio.play();
+    } catch (e) {
+      setError((e as Error).message);
+      setReproduciendo(false);
+    }
+  };
+
   const estado = !salud
     ? { t: "API desconectada", c: "bg-red-500" }
     : salud.motor_traduccion === "ok"
@@ -202,6 +230,7 @@ export default function App() {
             </div>
             <div className="flex justify-between items-center px-4 py-2 text-xs text-zinc-500 border-t border-zinc-800">
               <span>{cargando ? "Traduciendo..." : ms !== null ? `${ms} ms` : ""}</span>
+              <button onClick={escuchar} disabled={!resultado && !reproduciendo} className="hover:text-zinc-200 disabled:opacity-30">{reproduciendo ? "⏹ Detener" : "🔊 Escuchar"}</button>
               <button onClick={copiar} disabled={!resultado} className="hover:text-zinc-200 disabled:opacity-30">
                 {copiado ? "¡Copiado!" : "Copiar"}
               </button>
@@ -212,3 +241,4 @@ export default function App() {
     </div>
   );
 }
+
