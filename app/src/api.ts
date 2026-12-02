@@ -1,0 +1,32 @@
+﻿export const API = "http://127.0.0.1:8765";
+
+export type Idioma = { codigo: string; nombre: string };
+export type Resultado = { traduccion: string; origen: string; destino: string; ms: number };
+export type Salud = { api: string; motor_traduccion: string };
+
+async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`${API}${ruta}`, init);
+  if (!r.ok) {
+    let detalle = `Error ${r.status}`;
+    try {
+      const j = await r.json();
+      if (j?.detail) detalle = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch {
+      /* respuesta sin cuerpo JSON */
+    }
+    throw new Error(detalle);
+  }
+  return r.json() as Promise<T>;
+}
+
+export const obtenerIdiomas = () => pedir<{ idiomas: Idioma[] }>("/idiomas").then((r) => r.idiomas);
+export const obtenerSalud = () => pedir<Salud>("/health");
+
+export function traducir(texto: string, origen: string, destino: string, signal?: AbortSignal) {
+  return pedir<Resultado>("/traducir", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texto, origen, destino }),
+    signal,
+  });
+}
