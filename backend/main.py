@@ -10,6 +10,7 @@ from lingua import IsoCode639_1, Language, LanguageDetectorBuilder
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+import historial
 import ocr
 import stt
 import tts
@@ -152,3 +153,44 @@ async def leer_imagen(imagen: UploadFile = File(...), idioma: str = Form("auto")
         raise HTTPException(500, f"Error al leer la imagen: {e}")
     finally:
         os.remove(ruta)
+
+
+class PeticionGuardar(BaseModel):
+    texto: str = Field(min_length=1, max_length=MAX_CARACTERES)
+    traduccion: str = Field(min_length=1)
+    origen: str
+    destino: str
+
+
+class PeticionFavorito(BaseModel):
+    favorito: bool
+
+
+@app.post("/historial")
+def guardar_historial(p: PeticionGuardar):
+    return historial.guardar(p.texto, p.traduccion, p.origen, p.destino)
+
+
+@app.get("/historial")
+def ver_historial(limite: int = 100, buscar: str = "", favoritos: bool = False):
+    return {"elementos": historial.listar(limite, buscar, favoritos)}
+
+
+@app.put("/historial/{id_}/favorito")
+def marcar_favorito(id_: int, p: PeticionFavorito):
+    fila = historial.marcar_favorito(id_, p.favorito)
+    if fila is None:
+        raise HTTPException(404, "No existe esa entrada")
+    return fila
+
+
+@app.delete("/historial/{id_}")
+def borrar_entrada(id_: int):
+    if not historial.borrar(id_):
+        raise HTTPException(404, "No existe esa entrada")
+    return {"ok": True}
+
+
+@app.delete("/historial")
+def limpiar_historial():
+    return {"borrados": historial.limpiar()}

@@ -68,3 +68,35 @@ export function leerImagen(imagen: Blob, idioma: string, nombre = "imagen.png") 
   return pedir<ResultadoOcr>("/ocr", { method: "POST", body: datos });
 }
 
+
+export type Entrada = {
+  id: number;
+  texto: string;
+  traduccion: string;
+  origen: string;
+  destino: string;
+  favorito: number;
+  creado: number;
+  actualizado: number;
+};
+
+const json = (metodo: string, datos: unknown): RequestInit => ({
+  method: metodo,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(datos),
+});
+
+export const guardarHistorial = (texto: string, traduccion: string, origen: string, destino: string) =>
+  pedir<Entrada>("/historial", json("POST", { texto, traduccion, origen, destino }));
+
+export const verHistorial = (buscar = "", favoritos = false) =>
+  pedir<{ elementos: Entrada[] }>(
+    `/historial?limite=200&favoritos=${favoritos}&buscar=${encodeURIComponent(buscar)}`,
+  ).then((r) => r.elementos);
+
+export const marcarFavorito = (id: number, favorito: boolean) =>
+  pedir<Entrada>(`/historial/${id}/favorito`, json("PUT", { favorito }));
+
+export const borrarEntrada = (id: number) => pedir<{ ok: boolean }>(`/historial/${id}`, { method: "DELETE" });
+
+export const limpiarHistorial = () => pedir<{ borrados: number }>("/historial", { method: "DELETE" });

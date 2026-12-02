@@ -29,3 +29,7 @@ TTS_DIR = Path(__file__).resolve().parent.parent / "models" / "tts"
 # OCR (texto en imagenes) con Tesseract. Los modelos de alta precision viven en el proyecto.
 TESSERACT_EXE = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
 TESSDATA_DIR = Path(__file__).resolve().parent.parent / "models" / "tessdata"
+
+# Datos del usuario (historial). En Windows: %APPDATA%\TraductorOffline
+import os
+DATA_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "TraductorOffline"

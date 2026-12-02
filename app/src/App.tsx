@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import "./App.css";
-import { hablar, leerImagen, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Idioma, type Salud } from "./api";
+import Historial from "./Historial";
+import { guardarHistorial, hablar, leerImagen, marcarFavorito, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Entrada, type Idioma, type Salud } from "./api";
 
 const MAX = 5000;
 const MAX_SEGUNDOS = 120;
@@ -40,6 +41,7 @@ export default function App() {
       setResultado("");
       setDetectado(null);
       setMs(null);
+      setIdActual(null);
       return;
     }
     const t = setTimeout(async () => {
@@ -53,6 +55,13 @@ export default function App() {
         setResultado(r.traduccion);
         setMs(r.ms);
         setDetectado(origen === "auto" ? r.origen : null);
+        guardarHistorial(limpio, r.traduccion, r.origen, destino)
+          .then((g) => {
+            setIdActual(g.id);
+            setFavActual(!!g.favorito);
+            setVersionHistorial((v) => v + 1);
+          })
+          .catch(() => {});
       } catch (e) {
         if ((e as Error).name !== "AbortError") setError((e as Error).message);
       } finally {
@@ -184,6 +193,29 @@ export default function App() {
     return () => window.removeEventListener("paste", alPegar);
   });
 
+  const [historialAbierto, setHistorialAbierto] = useState(false);
+  const [idActual, setIdActual] = useState<number | null>(null);
+  const [favActual, setFavActual] = useState(false);
+  const [versionHistorial, setVersionHistorial] = useState(0);
+
+  const alternarFavoritoActual = async () => {
+    if (idActual === null) return;
+    try {
+      const r = await marcarFavorito(idActual, !favActual);
+      setFavActual(!!r.favorito);
+      setVersionHistorial((v) => v + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const elegirDelHistorial = (e: Entrada) => {
+    setOrigen(e.origen);
+    setDestino(e.destino);
+    setTexto(e.texto);
+    setHistorialAbierto(false);
+  };
+
   const estado = !salud
     ? { t: "API desconectada", c: "bg-red-500" }
     : salud.motor_traduccion === "ok"
@@ -196,9 +228,17 @@ export default function App() {
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
       <header className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
         <h1 className="text-xl font-semibold tracking-tight">Traductor Offline</h1>
-        <div className="flex items-center gap-2 text-sm text-zinc-400">
+        <div className="flex items-center gap-4 text-sm text-zinc-400">
+          <button
+            onClick={() => setHistorialAbierto(true)}
+            className="rounded-lg border border-zinc-700 px-3 py-1 hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            🕘 Historial
+          </button>
+          <span className="flex items-center gap-2">
           <span className={`h-2.5 w-2.5 rounded-full ${estado.c}`} />
           {estado.t}
+          </span>
         </div>
       </header>
 
@@ -291,6 +331,14 @@ export default function App() {
             </div>
             <div className="flex justify-between items-center px-4 py-2 text-xs text-zinc-500 border-t border-zinc-800">
               <span>{cargando ? "Traduciendo..." : ms !== null ? `${ms} ms` : ""}</span>
+              <button
+                onClick={alternarFavoritoActual}
+                disabled={idActual === null}
+                title="Guardar en favoritos"
+                className={`${favActual ? "text-amber-400" : "hover:text-zinc-200"} disabled:opacity-30`}
+              >
+                {favActual ? "★ Favorito" : "☆ Favorito"}
+              </button>
               <button onClick={escuchar} disabled={!resultado && !reproduciendo} className="hover:text-zinc-200 disabled:opacity-30">{reproduciendo ? "⏹ Detener" : "🔊 Escuchar"}</button>
               <button onClick={copiar} disabled={!resultado} className="hover:text-zinc-200 disabled:opacity-30">
                 {copiado ? "¡Copiado!" : "Copiar"}
@@ -299,9 +347,17 @@ export default function App() {
           </div>
         </div>
       </main>
+      <Historial
+        abierto={historialAbierto}
+        onCerrar={() => setHistorialAbierto(false)}
+        onElegir={elegirDelHistorial}
+        nombre={nombre}
+        version={versionHistorial}
+      />
     </div>
   );
 }
+
 
 
 
