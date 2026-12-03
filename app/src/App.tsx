@@ -242,6 +242,34 @@ export default function App() {
     invoke<string>("estado_servicios").then(setEstadoServicios).catch(() => setEstadoServicios("desarrollo"));
   }, []);
 
+  // Tamano de la interfaz: escala todo (texto, cuadros, iconos) cambiando el tamano base
+  const TAMANOS = [
+    { id: "chico", px: 13, nombre: "Chico" },
+    { id: "normal", px: 16, nombre: "Normal" },
+    { id: "grande", px: 19, nombre: "Grande" },
+  ];
+  const tamanoInicial = esAndroid ? "chico" : "normal";
+  const [tamano, setTamano] = useState(() => {
+    try {
+      return localStorage.getItem("tamano") ?? tamanoInicial;
+    } catch {
+      return tamanoInicial;
+    }
+  });
+  const tamanoActual = TAMANOS.find((t) => t.id === tamano) ?? TAMANOS[1];
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${tamanoActual.px}px`;
+    try {
+      localStorage.setItem("tamano", tamano);
+    } catch {
+      /* sin almacenamiento: se usa el tamano solo en esta sesion */
+    }
+  }, [tamano]);
+  const cambiarTamano = () => {
+    const i = TAMANOS.findIndex((t) => t.id === tamano);
+    setTamano(TAMANOS[(i + 1) % TAMANOS.length].id);
+  };
+
   const estado = !salud
     ? idiomas.length
       ? { t: "API desconectada", c: "bg-red-500" }
@@ -254,9 +282,16 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
-      <header className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-4 border-b border-zinc-800">
         <h1 className="text-xl font-semibold tracking-tight">Traductor Offline</h1>
-        <div className="flex items-center gap-4 text-sm text-zinc-400">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-sm text-zinc-400">
+          <button
+            onClick={cambiarTamano}
+            title="Tamaño de la interfaz"
+            className="rounded-lg border border-zinc-700 px-3 py-1 hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            Aa · {tamanoActual.nombre}
+          </button>
           <button
             onClick={() => setHistorialAbierto(true)}
             className="rounded-lg border border-zinc-700 px-3 py-1 hover:bg-zinc-800 hover:text-zinc-100"
@@ -270,7 +305,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 p-6 flex flex-col gap-4">
+      <main className="flex-1 p-3 sm:p-6 flex flex-col gap-3 sm:gap-4">
         <div className="flex items-center gap-3">
           <select value={origen} onChange={(e) => setOrigen(e.target.value)} className={selector}>
             <option value="auto">{detectado ? `Detectado: ${nombre(detectado)}` : "Detectar idioma"}</option>
@@ -389,6 +424,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
