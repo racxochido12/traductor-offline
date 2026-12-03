@@ -31,3 +31,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Voz en Android (Whisper, Kokoro, Piper). 1.13.8: ultima version con espeak-ng para todos los idiomas
+[target.'cfg(target_os = "android")'.dependencies]
+sherpa-onnx = { version = "=1.13.8", default-features = false, features = ["shared"] }
+lindera = { version = "=4.0.0", features = ["embed-ipadic"] }

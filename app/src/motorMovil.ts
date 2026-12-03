@@ -1,5 +1,6 @@
 ﻿// Android: no hay API de Python. La interfaz habla directo con llama-server (127.0.0.1:8080).
-import type { Idioma, Resultado, Salud } from "./api";
+import { invoke } from "@tauri-apps/api/core";
+import type { Idioma, Resultado, Salud, Transcripcion } from "./api";
 
 export const esAndroid = /Android/i.test(navigator.userAgent);
 const MOTOR = "http://127.0.0.1:8080";
@@ -98,4 +99,34 @@ export async function traducirMovil(
     }
   }
   return { traduccion: acumulado.trim(), origen: de, destino, ms: Math.round(performance.now() - inicio) };
+}
+
+// --- Voz en Android (Rust + sherpa-onnx) ---
+
+/// Convierte la grabacion (webm/opus) a PCM mono de 16 kHz, el formato que usa Whisper.
+async function aPcm16k(audio: Blob): Promise<Int16Array> {
+  const ctx = new AudioContext();
+  const datos = await ctx.decodeAudioData(await audio.arrayBuffer());
+  await ctx.close();
+  const offline = new OfflineAudioContext(1, Math.ceil(datos.duration * 16000), 16000);
+  const fuente = offline.createBufferSource();
+  fuente.buffer = datos;
+  fuente.connect(offline.destination);
+  fuente.start();
+  const f = (await offline.startRendering()).getChannelData(0);
+  const pcm = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-1, Math.min(1, f[i])) * 32767;
+  return pcm;
+}
+
+export async function transcribirMovil(audio: Blob): Promise<Transcripcion> {
+  const inicio = performance.now();
+  const pcm = await aPcm16k(audio);
+  const texto = await invoke<string>("transcribir_movil", { muestras: Array.from(pcm) });
+  return { texto, idioma: "", probabilidad: 0, ms: Math.round(performance.now() - inicio) };
+}
+
+export async function hablarMovil(texto: string, idioma: string): Promise<Blob> {
+  const wav = await invoke<ArrayBuffer>("hablar_movil", { texto, idioma, velocidad: 1 });
+  return new Blob([wav], { type: "audio/wav" });
 }

@@ -14,3 +14,4 @@ backend/dist/
 models-android/
 engines-android/
 app/src-tauri/gen/android/app/src/main/jniLibs/
+app/build_android.log

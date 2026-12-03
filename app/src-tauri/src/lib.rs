@@ -10,6 +10,11 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, RunEvent, State};
 
+#[cfg(target_os = "android")]
+mod voz;
+#[cfg(target_os = "android")]
+mod kana;
+
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 #[cfg(windows)]
@@ -226,17 +231,57 @@ fn configurar_modelos(app: AppHandle, s: State<Servicios>, ruta: String) -> Resu
     Ok("iniciados".into())
 }
 
+/// Android: audio PCM de 16 kHz (enteros de 16 bits) -> texto con Whisper.
+#[tauri::command]
+async fn transcribir_movil(app: AppHandle, muestras: Vec<i16>) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let f: Vec<f32> = muestras.iter().map(|&s| s as f32 / 32768.0).collect();
+            app.state::<voz::Voz>().transcribir(&movil::dir_modelos().join("voz"), &f)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, muestras);
+        Err("Solo disponible en Android".into())
+    }
+}
+
+/// Android: texto -> audio WAV con Kokoro (o Piper para aleman).
+#[tauri::command]
+async fn hablar_movil(app: AppHandle, texto: String, idioma: String, velocidad: Option<f32>) -> Result<tauri::ipc::Response, String> {
+    #[cfg(target_os = "android")]
+    {
+        let wav = tauri::async_runtime::spawn_blocking(move || {
+            app.state::<voz::Voz>().hablar(&movil::dir_modelos().join("voz"), &texto, &idioma, velocidad.unwrap_or(1.0))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        Ok(tauri::ipc::Response::new(wav))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, texto, idioma, velocidad);
+        Err("Solo disponible en Android".into())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(Servicios::default())
         .setup(|app| {
+            #[cfg(target_os = "android")]
+            app.manage(voz::Voz::default());
             let estado = estado_inicial(app.handle());
             *app.state::<Servicios>().estado.lock().unwrap() = estado;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos])
+        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil])
         .build(tauri::generate_context!())
         .expect("error al iniciar Traductor Offline")
         .run(|app, evento| {

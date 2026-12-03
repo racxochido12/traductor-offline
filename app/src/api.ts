@@ -1,4 +1,4 @@
-﻿import { esAndroid, IDIOMAS_MOVIL, saludMovil, traducirMovil } from "./motorMovil";
+﻿import { esAndroid, hablarMovil, IDIOMAS_MOVIL, saludMovil, transcribirMovil, traducirMovil } from "./motorMovil";
 export const API = "http://127.0.0.1:8765";
 
 export type Idioma = { codigo: string; nombre: string };
@@ -36,6 +36,7 @@ export function traducir(texto: string, origen: string, destino: string, signal?
 export type Transcripcion = { texto: string; idioma: string; probabilidad: number; ms: number };
 
 export function transcribir(audio: Blob, idioma: string) {
+  if (esAndroid) return transcribirMovil(audio);
   const datos = new FormData();
   datos.append("audio", audio, "grabacion.webm");
   datos.append("idioma", idioma);
@@ -43,6 +44,7 @@ export function transcribir(audio: Blob, idioma: string) {
 }
 
 export async function hablar(texto: string, idioma: string): Promise<Blob> {
+  if (esAndroid) return hablarMovil(texto, idioma);
   const r = await fetch(`${API}/hablar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -102,4 +104,5 @@ export const marcarFavorito = (id: number, favorito: boolean) =>
 export const borrarEntrada = (id: number) => pedir<{ ok: boolean }>(`/historial/${id}`, { method: "DELETE" });
 
 export const limpiarHistorial = () => pedir<{ borrados: number }>("/historial", { method: "DELETE" });
+
 
