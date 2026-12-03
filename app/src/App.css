@@ -1,1 +1,5 @@
 ﻿@import "tailwindcss";
+
+/* Fondo oscuro detras de la app: evita el borde blanco al girar la pantalla en Android */
+html, body, #root { background-color: #09090b; min-height: 100%; }
+

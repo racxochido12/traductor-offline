@@ -1,4 +1,5 @@
-﻿export const API = "http://127.0.0.1:8765";
+﻿import { esAndroid, IDIOMAS_MOVIL, saludMovil, traducirMovil } from "./motorMovil";
+export const API = "http://127.0.0.1:8765";
 
 export type Idioma = { codigo: string; nombre: string };
 export type Resultado = { traduccion: string; origen: string; destino: string; ms: number };
@@ -19,10 +20,11 @@ async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
   return r.json() as Promise<T>;
 }
 
-export const obtenerIdiomas = () => pedir<{ idiomas: Idioma[] }>("/idiomas").then((r) => r.idiomas);
-export const obtenerSalud = () => pedir<Salud>("/health");
+export const obtenerIdiomas = () => (esAndroid ? Promise.resolve(IDIOMAS_MOVIL) : pedir<{ idiomas: Idioma[] }>("/idiomas").then((r) => r.idiomas));
+export const obtenerSalud = () => (esAndroid ? saludMovil() : pedir<Salud>("/health"));
 
-export function traducir(texto: string, origen: string, destino: string, signal?: AbortSignal) {
+export function traducir(texto: string, origen: string, destino: string, signal?: AbortSignal, onParcial?: (t: string) => void) {
+  if (esAndroid) return traducirMovil(texto, origen, destino, signal, onParcial);
   return pedir<Resultado>("/traducir", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -100,3 +102,4 @@ export const marcarFavorito = (id: number, favorito: boolean) =>
 export const borrarEntrada = (id: number) => pedir<{ ok: boolean }>(`/historial/${id}`, { method: "DELETE" });
 
 export const limpiarHistorial = () => pedir<{ borrados: number }>("/historial", { method: "DELETE" });
+

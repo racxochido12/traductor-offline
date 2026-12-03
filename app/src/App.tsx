@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import Historial from "./Historial";
+import { esAndroid } from "./motorMovil";
 import PantallaModelos from "./PantallaModelos";
 import { invoke } from "@tauri-apps/api/core";
 import { guardarHistorial, hablar, leerImagen, marcarFavorito, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Entrada, type Idioma, type Salud } from "./api";
@@ -71,7 +72,7 @@ export default function App() {
       setCargando(true);
       setError(null);
       try {
-        const r = await traducir(limpio, origen, destino, c.signal);
+        const r = await traducir(limpio, origen, destino, c.signal, (parcial) => setResultado(parcial));
         setResultado(r.traduccion);
         setMs(r.ms);
         setDetectado(origen === "auto" ? r.origen : null);
@@ -246,7 +247,7 @@ export default function App() {
       ? { t: "API desconectada", c: "bg-red-500" }
       : { t: "Iniciando motores...", c: "bg-amber-500 animate-pulse" }
     : salud.motor_traduccion === "ok"
-      ? { t: "Motor listo (GPU)", c: "bg-emerald-500" }
+      ? { t: esAndroid ? "Motor listo (CPU)" : "Motor listo (GPU)", c: "bg-emerald-500" }
       : { t: "Motor apagado", c: "bg-amber-500" };
 
   const selector = "flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 outline-none focus:border-sky-500";
@@ -388,6 +389,8 @@ export default function App() {
     </div>
   );
 }
+
+
 
 
 
