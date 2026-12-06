@@ -269,10 +269,60 @@ async fn hablar_movil(app: AppHandle, texto: String, idioma: String, velocidad: 
     }
 }
 
+// ---------- OCR en Android (plugin Kotlin OcrPlugin con ML Kit) ----------
+#[cfg(target_os = "android")]
+struct OcrMovil(tauri::plugin::PluginHandle<tauri::Wry>);
+
+fn plugin_ocr() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("ocr")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            {
+                use tauri::Manager;
+                let h = _api.register_android_plugin("com.armando.traductoroffline", "OcrPlugin")?;
+                _app.manage(OcrMovil(h));
+            }
+            Ok(())
+        })
+        .build()
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct OcrRespuesta {
+    texto: String,
+    modelo: String,
+    ms: u64,
+}
+
+#[tauri::command]
+async fn leer_imagen_movil(
+    app: tauri::AppHandle,
+    imagen: String,
+    idioma: String,
+) -> Result<OcrRespuesta, String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        let h = app.state::<OcrMovil>().0.clone();
+        let datos = serde_json::json!({ "imagen": imagen, "idioma": idioma });
+        return tauri::async_runtime::spawn_blocking(move || {
+            h.run_mobile_plugin::<OcrRespuesta>("leer", datos)
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, imagen, idioma);
+        Err("Solo disponible en Android".into())
+    }
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(plugin_ocr())
         .manage(Servicios::default())
         .setup(|app| {
             #[cfg(target_os = "android")]
@@ -281,7 +331,7 @@ pub fn run() {
             *app.state::<Servicios>().estado.lock().unwrap() = estado;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil])
+        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil, leer_imagen_movil])
         .build(tauri::generate_context!())
         .expect("error al iniciar Traductor Offline")
         .run(|app, evento| {

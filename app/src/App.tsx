@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import Historial from "./Historial";
 import { esAndroid } from "./motorMovil";
@@ -190,7 +190,7 @@ export default function App() {
     setLeyendo(true);
     try {
       const r = await leerImagen(archivo, origen, nombreArchivo);
-      setInfoOcr(`OCR ${r.modelo_ocr.includes("+") ? "latino" : r.modelo_ocr} · ${Math.round(r.confianza)}% · ${r.ms} ms`);
+      setInfoOcr(`OCR ${r.modelo_ocr.includes("+") ? "latino" : r.modelo_ocr} · ${r.confianza >= 0 ? Math.round(r.confianza) + "% · " : ""}${r.ms} ms`);
       if (r.texto) setTexto(r.texto.slice(0, MAX));
       else setError("No se encontró texto en la imagen");
     } catch (e) {

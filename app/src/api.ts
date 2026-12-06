@@ -1,4 +1,4 @@
-﻿import { esAndroid, hablarMovil, IDIOMAS_MOVIL, saludMovil, transcribirMovil, traducirMovil } from "./motorMovil";
+import { esAndroid, hablarMovil, leerImagenMovil, IDIOMAS_MOVIL, saludMovil, transcribirMovil, traducirMovil } from "./motorMovil";
 export const API = "http://127.0.0.1:8765";
 
 export type Idioma = { codigo: string; nombre: string };
@@ -66,6 +66,7 @@ export async function hablar(texto: string, idioma: string): Promise<Blob> {
 export type ResultadoOcr = { texto: string; modelo_ocr: string; confianza: number; ms: number };
 
 export function leerImagen(imagen: Blob, idioma: string, nombre = "imagen.png") {
+  if (esAndroid) return leerImagenMovil(imagen, idioma);
   const datos = new FormData();
   datos.append("imagen", imagen, nombre);
   datos.append("idioma", idioma);

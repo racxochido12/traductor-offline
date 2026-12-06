@@ -1,4 +1,5 @@
-﻿// Android: no hay API de Python. La interfaz habla directo con llama-server (127.0.0.1:8080).
+import type { ResultadoOcr } from "./api";
+// Android: no hay API de Python. La interfaz habla directo con llama-server (127.0.0.1:8080).
 import { invoke } from "@tauri-apps/api/core";
 import type { Idioma, Resultado, Salud, Transcripcion } from "./api";
 
@@ -129,4 +130,23 @@ export async function transcribirMovil(audio: Blob): Promise<Transcripcion> {
 export async function hablarMovil(texto: string, idioma: string): Promise<Blob> {
   const wav = await invoke<ArrayBuffer>("hablar_movil", { texto, idioma, velocidad: 1 });
   return new Blob([wav], { type: "audio/wav" });
+}
+
+// ---------- OCR en Android (ML Kit, sin internet) ----------
+async function aBase64(b: Blob): Promise<string> {
+  const buf = new Uint8Array(await b.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < buf.length; i += 0x8000) {
+    s += String.fromCharCode(...Array.from(buf.subarray(i, i + 0x8000)));
+  }
+  return btoa(s);
+}
+
+export async function leerImagenMovil(imagen: Blob, idioma: string): Promise<ResultadoOcr> {
+  const base64 = await aBase64(imagen);
+  const r = await invoke<{ texto: string; modelo: string; ms: number }>(
+    "leer_imagen_movil",
+    { imagen: base64, idioma },
+  );
+  return { texto: r.texto, modelo_ocr: r.modelo, confianza: -1, ms: r.ms };
 }
