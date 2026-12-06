@@ -22,6 +22,8 @@
     }
   },
   "bundle": {
+    "publisher": "\u00D3scar A Ram\u00EDrez Hern\u00E1ndez",
+    "copyright": "\u00A9 2026 \u00D3scar A Ram\u00EDrez Hern\u00E1ndez",
     "active": true,
     "targets": ["nsis"], "resources": { "../../engines/llama/": "engines/llama/", "../../engines/tesseract/": "engines/tesseract/" }, "windows": { "nsis": { "installMode": "currentUser" } },
     "icon": [
