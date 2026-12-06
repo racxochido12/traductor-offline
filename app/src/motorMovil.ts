@@ -1,4 +1,4 @@
-import type { ResultadoOcr } from "./api";
+import type { Entrada, ResultadoOcr } from "./api";
 // Android: no hay API de Python. La interfaz habla directo con llama-server (127.0.0.1:8080).
 import { invoke } from "@tauri-apps/api/core";
 import type { Idioma, Resultado, Salud, Transcripcion } from "./api";
@@ -150,3 +150,75 @@ export async function leerImagenMovil(imagen: Blob, idioma: string): Promise<Res
   );
   return { texto: r.texto, modelo_ocr: r.modelo, confianza: -1, ms: r.ms };
 }
+// ---------- Historial en Android (localStorage del WebView, sin API) ----------
+const CLAVE_HIST = "historial_v1";
+const LIMITE_NORMALES = 1000;
+const ahora = () => Math.floor(Date.now() / 1000);
+
+function leerHist(): Entrada[] {
+  try {
+    return JSON.parse(localStorage.getItem(CLAVE_HIST) ?? "[]") as Entrada[];
+  } catch {
+    return [];
+  }
+}
+
+function escribirHist(lista: Entrada[]) {
+  const favs = lista.filter((e) => e.favorito);
+  const normales = lista
+    .filter((e) => !e.favorito)
+    .sort((a, b) => b.actualizado - a.actualizado)
+    .slice(0, LIMITE_NORMALES);
+  localStorage.setItem(CLAVE_HIST, JSON.stringify([...favs, ...normales]));
+}
+
+export const historialMovil = {
+  async guardar(texto: string, traduccion: string, origen: string, destino: string): Promise<Entrada> {
+    const lista = leerHist();
+    const t = ahora();
+    let e = lista.find((x) => x.texto === texto && x.destino === destino);
+    if (e) {
+      e.traduccion = traduccion;
+      e.origen = origen;
+      e.actualizado = t;
+    } else {
+      const id = lista.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+      e = { id, texto, traduccion, origen, destino, favorito: 0, creado: t, actualizado: t };
+      lista.push(e);
+    }
+    escribirHist(lista);
+    return { ...e };
+  },
+
+  async ver(buscar = "", favoritos = false): Promise<Entrada[]> {
+    const q = buscar.trim().toLowerCase();
+    return leerHist()
+      .filter((e) => !favoritos || e.favorito)
+      .filter((e) => !q || e.texto.toLowerCase().includes(q) || e.traduccion.toLowerCase().includes(q))
+      .sort((a, b) => b.actualizado - a.actualizado)
+      .slice(0, 200);
+  },
+
+  async favorito(id: number, favorito: boolean): Promise<Entrada> {
+    const lista = leerHist();
+    const e = lista.find((x) => x.id === id);
+    if (!e) throw new Error("No existe esa entrada del historial");
+    e.favorito = favorito ? 1 : 0;
+    escribirHist(lista);
+    return { ...e };
+  },
+
+  async borrar(id: number): Promise<{ ok: boolean }> {
+    const lista = leerHist();
+    const resto = lista.filter((x) => x.id !== id);
+    escribirHist(resto);
+    return { ok: resto.length < lista.length };
+  },
+
+  async limpiar(): Promise<{ borrados: number }> {
+    const lista = leerHist();
+    const favs = lista.filter((x) => x.favorito);
+    escribirHist(favs);
+    return { borrados: lista.length - favs.length };
+  },
+};

@@ -1,4 +1,4 @@
-import { esAndroid, hablarMovil, leerImagenMovil, IDIOMAS_MOVIL, saludMovil, transcribirMovil, traducirMovil } from "./motorMovil";
+import { esAndroid, hablarMovil, leerImagenMovil, historialMovil, IDIOMAS_MOVIL, saludMovil, transcribirMovil, traducirMovil } from "./motorMovil";
 export const API = "http://127.0.0.1:8765";
 
 export type Idioma = { codigo: string; nombre: string };
@@ -91,19 +91,35 @@ const json = (metodo: string, datos: unknown): RequestInit => ({
   body: JSON.stringify(datos),
 });
 
-export const guardarHistorial = (texto: string, traduccion: string, origen: string, destino: string) =>
+const guardarHistorialApi = (texto: string, traduccion: string, origen: string, destino: string) =>
   pedir<Entrada>("/historial", json("POST", { texto, traduccion, origen, destino }));
 
-export const verHistorial = (buscar = "", favoritos = false) =>
+const verHistorialApi = (buscar = "", favoritos = false) =>
   pedir<{ elementos: Entrada[] }>(
     `/historial?limite=200&favoritos=${favoritos}&buscar=${encodeURIComponent(buscar)}`,
   ).then((r) => r.elementos);
 
-export const marcarFavorito = (id: number, favorito: boolean) =>
+const marcarFavoritoApi = (id: number, favorito: boolean) =>
   pedir<Entrada>(`/historial/${id}/favorito`, json("PUT", { favorito }));
 
-export const borrarEntrada = (id: number) => pedir<{ ok: boolean }>(`/historial/${id}`, { method: "DELETE" });
+const borrarEntradaApi = (id: number) => pedir<{ ok: boolean }>(`/historial/${id}`, { method: "DELETE" });
 
-export const limpiarHistorial = () => pedir<{ borrados: number }>("/historial", { method: "DELETE" });
+const limpiarHistorialApi = () => pedir<{ borrados: number }>("/historial", { method: "DELETE" });
 
 
+
+// En Android el historial vive en el telefono (localStorage); en la PC, en la API (SQLite).
+export const guardarHistorial = (texto: string, traduccion: string, origen: string, destino: string) =>
+  esAndroid
+    ? historialMovil.guardar(texto, traduccion, origen, destino)
+    : guardarHistorialApi(texto, traduccion, origen, destino);
+
+export const verHistorial = (buscar = "", favoritos = false) =>
+  esAndroid ? historialMovil.ver(buscar, favoritos) : verHistorialApi(buscar, favoritos);
+
+export const marcarFavorito = (id: number, favorito: boolean) =>
+  esAndroid ? historialMovil.favorito(id, favorito) : marcarFavoritoApi(id, favorito);
+
+export const borrarEntrada = (id: number) => (esAndroid ? historialMovil.borrar(id) : borrarEntradaApi(id));
+
+export const limpiarHistorial = () => (esAndroid ? historialMovil.limpiar() : limpiarHistorialApi());
