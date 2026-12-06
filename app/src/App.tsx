@@ -410,7 +410,7 @@ export default function App() {
           </div>
         </div>
       </main>
-      <footer className="select-none pb-3 pt-1 text-center text-[11px] text-zinc-500">{"Traductor Offline v1.0 \u00B7 \u00A9 2026 \u00D3scar A Ram\u00EDrez Hern\u00E1ndez"}</footer>
+      <footer className="select-none pb-3 pt-1 text-center text-[11px] text-zinc-500">{"Traductor Offline v1.1 \u00B7 \u00A9 2026 \u00D3scar A Ram\u00EDrez Hern\u00E1ndez"}</footer>
       {estadoServicios === "sin_modelos" && <PantallaModelos onListo={() => setEstadoServicios("iniciados")} />}
       {estadoServicios.startsWith("error") && (
         <div className="fixed bottom-4 left-4 right-4 z-[60] rounded-lg bg-red-900/90 p-3 text-sm">{estadoServicios}</div>
