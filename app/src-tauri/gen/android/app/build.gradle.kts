@@ -94,3 +94,25 @@ android {
         }
     }
 }
+
+// Firma de la version final con la llave del autor (keystore.properties no se sube a Git)
+android {
+    signingConfigs {
+        create("release") {
+            val archivo = rootProject.file("keystore.properties")
+            if (archivo.exists()) {
+                val props = Properties()
+                archivo.inputStream().use { props.load(it) }
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("password")
+                storePassword = props.getProperty("password")
+                storeFile = file(props.getProperty("storeFile"))
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}

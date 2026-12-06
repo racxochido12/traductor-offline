@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# No quitar el plugin Kotlin (Rust lo busca por nombre) ni sus argumentos
+-keep class com.armando.traductoroffline.** { *; }
+
