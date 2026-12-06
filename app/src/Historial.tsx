@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { borrarEntrada, limpiarHistorial, marcarFavorito, verHistorial, type Entrada } from "./api";
 
 type Props = {
@@ -135,7 +135,7 @@ export default function Historial({ abierto, onCerrar, onElegir, nombre, version
         <div className="flex justify-between px-5 py-3 border-t border-zinc-800 text-xs text-zinc-500">
           <span>{elementos.length} elementos</span>
           <button onClick={limpiar} className={confirmando ? "text-red-400" : "hover:text-zinc-200"}>
-            {confirmando ? "¿Seguro? Clic otra vez (se conservan los favoritos)" : "Borrar historial"}
+            {confirmando ? "¿Seguro? Pulsa otra vez (se conservan los favoritos)" : "Borrar historial"}
           </button>
         </div>
       </aside>

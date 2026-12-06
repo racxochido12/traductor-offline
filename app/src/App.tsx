@@ -341,7 +341,7 @@ export default function App() {
             <textarea
               value={texto}
               onChange={(e) => setTexto(e.target.value.slice(0, MAX))}
-              placeholder={transcribiendo ? "Transcribiendo tu voz..." : "Escribe, habla con 🎤, o pega una captura con Ctrl + V..."}
+              placeholder={transcribiendo ? "Transcribiendo tu voz..." : (esAndroid ? "Escribe, habla con \u{1F3A4} o lee una imagen con \u{1F5BC}\uFE0F..." : "Escribe, habla con 🎤, o pega una captura con Ctrl + V...")}
               autoFocus
               className="flex-1 min-h-64 resize-none bg-transparent p-4 text-lg outline-none"
             />
@@ -360,7 +360,7 @@ export default function App() {
               <button
                 onClick={() => inputImagen.current?.click()}
                 disabled={leyendo}
-                title="Leer texto de una imagen (también puedes pegar una captura con Ctrl + V o arrastrar una imagen)"
+                title={esAndroid ? "Leer texto de una imagen" : "Leer texto de una imagen (también puedes pegar una captura con Ctrl + V o arrastrar una imagen)"}
                 className="rounded-full px-3 py-1 text-sm border border-zinc-700 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-40"
               >
                 🖼️ {leyendo ? "Leyendo..." : "Imagen"}
