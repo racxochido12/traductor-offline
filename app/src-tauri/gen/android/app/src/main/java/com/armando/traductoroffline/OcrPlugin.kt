@@ -11,6 +11,8 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
@@ -25,6 +27,11 @@ class LeerArgs {
 }
 
 // OCR sin internet con ML Kit (modelos incluidos en el APK): latino, japones y chino.
+@InvokeArg
+class DetectarArgs {
+    var texto: String = ""
+}
+
 @TauriPlugin
 class OcrPlugin(private val activity: Activity) : Plugin(activity) {
     private val latino: TextRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -35,6 +42,38 @@ class OcrPlugin(private val activity: Activity) : Plugin(activity) {
     private fun tieneKana(s: String) = s.any { it in '\u3040'..'\u30FF' }
     private fun cuentaCjk(s: String) = s.count { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF' }
 
+    // Deteccion de idioma sin internet (ML Kit Language ID): el mas probable entre los 8 de la app.
+    private val idiomas = setOf("es", "en", "de", "fr", "it", "ja", "zh", "pt")
+    private val identificador by lazy {
+        LanguageIdentification.getClient(
+            LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.01f).build()
+        )
+    }
+
+    @Command
+    fun detectar(invoke: Invoke) {
+        val args = invoke.parseArgs(DetectarArgs::class.java)
+        Thread {
+            try {
+                val posibles = Tasks.await(identificador.identifyPossibleLanguages(args.texto))
+                var mejor = ""
+                var confianza = 0f
+                for (p in posibles) {
+                    val codigo = p.languageTag.substringBefore("-")
+                    if (codigo in idiomas && p.confidence > confianza) {
+                        mejor = codigo
+                        confianza = p.confidence
+                    }
+                }
+                val r = JSObject()
+                r.put("idioma", mejor)
+                r.put("confianza", confianza.toDouble())
+                invoke.resolve(r)
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "Error al detectar el idioma")
+            }
+        }.start()
+    }
     @Command
     fun leer(invoke: Invoke) {
         val args = invoke.parseArgs(LeerArgs::class.java)

@@ -55,7 +55,7 @@ export async function traducirMovil(
   signal?: AbortSignal,
   onParcial?: (t: string) => void,
 ): Promise<Resultado> {
-  const de = origen === "auto" ? detectarMovil(texto) : origen;
+  const de = origen === "auto" ? await detectarIdiomaMovil(texto) : origen;
   if (de === destino) return { traduccion: texto, origen: de, destino, ms: 0 };
   const inicio = performance.now();
   const r = await fetch(`${MOTOR}/v1/chat/completions`, {
@@ -222,3 +222,14 @@ export const historialMovil = {
     return { borrados: lista.length - favs.length };
   },
 };
+// ---------- Deteccion de idioma con ML Kit (sin internet) ----------
+export async function detectarIdiomaMovil(texto: string): Promise<string> {
+  if (/[\u3040-\u30ff]/.test(texto)) return "ja"; // kana: japones seguro
+  try {
+    const r = await invoke<{ idioma: string; confianza: number }>("detectar_idioma_movil", { texto });
+    if (r.idioma) return r.idioma;
+  } catch {
+    // si ML Kit falla, se usa el detector ligero
+  }
+  return detectarMovil(texto);
+}

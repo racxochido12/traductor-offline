@@ -318,6 +318,32 @@ async fn leer_imagen_movil(
         Err("Solo disponible en Android".into())
     }
 }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Deteccion {
+    idioma: String,
+    confianza: f64,
+}
+
+#[tauri::command]
+async fn detectar_idioma_movil(app: tauri::AppHandle, texto: String) -> Result<Deteccion, String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        let h = app.state::<OcrMovil>().0.clone();
+        let datos = serde_json::json!({ "texto": texto });
+        return tauri::async_runtime::spawn_blocking(move || {
+            h.run_mobile_plugin::<Deteccion>("detectar", datos)
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, texto);
+        Err("Solo disponible en Android".into())
+    }
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -331,7 +357,7 @@ pub fn run() {
             *app.state::<Servicios>().estado.lock().unwrap() = estado;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil, leer_imagen_movil])
+        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil, leer_imagen_movil, detectar_idioma_movil])
         .build(tauri::generate_context!())
         .expect("error al iniciar Traductor Offline")
         .run(|app, evento| {
