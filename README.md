@@ -4,6 +4,7 @@ Traductor de escritorio para Windows que funciona **100% sin internet**: escribe
 
 ![Captura de la app](docs/captura.png)
 
+**Descargas:** instalador de Windows y APK de Android en [Releases](https://github.com/racxochido12/traductor-offline/releases). Los modelos de IA no se incluyen (ver "Modelos").
 ## Funciones
 
 - **8 idiomas:** español, inglés, alemán, francés, italiano, japonés, chino (mandarín) y portugués
@@ -14,6 +15,42 @@ Traductor de escritorio para Windows que funciona **100% sin internet**: escribe
 - **🕘 Historial y ⭐ favoritos** con búsqueda
 - **Instalador .exe** (440 MB) y **versión portátil**
 
+## Versión Android (v1.1.0)
+
+Desde la v1.1.0 el traductor también funciona en un teléfono Android, **100% sin internet**: traducción, voz, micrófono, lectura de imágenes e historial corren dentro del teléfono. Probado en un POCO X5 Pro (Snapdragon 778G, 8 GB de RAM, Android 14).
+
+<p align="center">
+  <img src="docs/android-1.jpg" width="200" alt="Traductor Offline en Android">
+  <img src="docs/android-2.jpg" width="200" alt="Traductor Offline en Android">
+  <img src="docs/android-3.jpg" width="200" alt="Traductor Offline en Android">
+  <img src="docs/android-4.jpg" width="200" alt="Traductor Offline en Android">
+</p>
+
+| Parte | PC (Windows) | Teléfono (Android) |
+| --- | --- | --- |
+| Traducción | TranslateGemma 12B Q4_K_M en GPU (~0.6 s/frase) | TranslateGemma 4B Q4_K_M en CPU, 4 hilos (~5 s/frase, con streaming) |
+| Voz a texto | Whisper large-v3-turbo (faster-whisper) | Whisper small int8 (sherpa-onnx) |
+| Texto a voz | Kokoro + Piper (alemán) | Kokoro int8 + Piper int8 (sherpa-onnx); japonés pasado a kana con Lindera |
+| Leer imágenes | Tesseract 5 | ML Kit Text Recognition v2 (latino, japonés, chino; modelos dentro del APK) |
+| Detectar idioma | lingua-py | ML Kit Language ID |
+| Historial | SQLite (API FastAPI) | Memoria interna de la app |
+
+**Instalación en Android:**
+
+1. Instala `app-universal-release.apk` (desde Releases).
+2. Copia al teléfono, en `Download`, una carpeta `models-android` con `translategemma-4b-it.Q4_K_M.gguf` y la carpeta `voz` (`sherpa-onnx-whisper-small`, `kokoro-int8-multi-lang-v1_0`, `vits-piper-de_DE-thorsten-high-int8`, de los modelos publicados por k2-fsa/sherpa-onnx).
+3. Abre la app, pulsa **Importar modelos** y elige esa carpeta. La app copia los modelos (~3 GB) a su memoria interna y arranca el motor.
+
+**Tecnologías de la versión Android:** Tauri 2 (Android) · llama.cpp b12904 para arm64 (CPU) · sherpa-onnx 1.13.8 (crate de Rust) · Lindera 4.0.0 con IPADIC · ML Kit Text Recognition 16.0.1 y Language ID 17.0.6 · plugin propio en Kotlin (OCR, detección e importación de modelos).
+
+**Problemas resueltos en Android:**
+
+- La versión final rompía el OCR: R8 (`optimization { enable = true }` en el `build.gradle.kts` de release) renombraba clases internas de ML Kit. Se desactivó.
+- La voz francesa no sonaba: en espeak-ng la voz se llama `fr`, no `fr-fr`.
+- La voz japonesa decía "Japanese letter": espeak-ng no lee kanji ni palabras latinas pegadas al japonés. Se convierte el texto a katakana con Lindera y se separan las palabras latinas.
+- La build de llama.cpp para Snapdragon (OpenCL/Hexagon) no funcionó en el 778G: se usa la build de CPU.
+- El selector de imágenes del WebView perdía el resultado: la galería se abre desde el plugin de Kotlin.
+- La conexión al motor local (`127.0.0.1`) sin HTTPS se permite solo para esa dirección con `network_security_config`.
 ## Arquitectura
 
 ```mermaid
