@@ -188,6 +188,9 @@ fn detener_servicios(app: &AppHandle) {
 /// Estado inicial al abrir la app.
 #[cfg(target_os = "android")]
 fn estado_inicial(app: &AppHandle) -> String {
+    if !movil::dir_modelos().join(movil::MODELO_MOVIL).is_file() {
+        return "sin_modelos".to_string();
+    }
     match movil::iniciar_motor(app) {
         Ok(()) => "movil".to_string(),
         Err(e) => format!("error: {e}"),
@@ -344,6 +347,47 @@ async fn detectar_idioma_movil(app: tauri::AppHandle, texto: String) -> Result<D
         Err("Solo disponible en Android".into())
     }
 }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Importe {
+    archivos: u64,
+    mb: f64,
+}
+
+/// Android: el usuario elige la carpeta models-android y se copia a la memoria interna.
+#[tauri::command]
+async fn importar_modelos_movil(app: tauri::AppHandle) -> Result<Importe, String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        let h = app.state::<OcrMovil>().0.clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            h.run_mobile_plugin::<Importe>("importarModelos", serde_json::json!({}))
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("Solo disponible en Android".into())
+    }
+}
+
+/// Android: arranca el motor despues de importar los modelos.
+#[tauri::command]
+async fn iniciar_motor_movil(app: tauri::AppHandle) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        movil::iniciar_motor(&app)?;
+        return Ok("movil".into());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("Solo disponible en Android".into())
+    }
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -357,7 +401,7 @@ pub fn run() {
             *app.state::<Servicios>().estado.lock().unwrap() = estado;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil, leer_imagen_movil, detectar_idioma_movil])
+        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil, leer_imagen_movil, detectar_idioma_movil, importar_modelos_movil, iniciar_motor_movil])
         .build(tauri::generate_context!())
         .expect("error al iniciar Traductor Offline")
         .run(|app, evento| {

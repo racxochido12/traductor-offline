@@ -4,6 +4,12 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
+import java.io.File
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -42,6 +48,68 @@ class OcrPlugin(private val activity: Activity) : Plugin(activity) {
     private fun tieneKana(s: String) = s.any { it in '\u3040'..'\u30FF' }
     private fun cuentaCjk(s: String) = s.count { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF' }
 
+    // Importar modelos: el usuario elige una carpeta (por ejemplo Descargas/models-android)
+    // y se copia todo su contenido a la memoria interna de la app (files/models).
+    @Command
+    fun importarModelos(invoke: Invoke) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        startActivityForResult(invoke, intent, "alElegirCarpeta")
+    }
+
+    @ActivityCallback
+    fun alElegirCarpeta(invoke: Invoke, result: ActivityResult) {
+        val arbol = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || arbol == null) {
+            invoke.reject("No se eligio ninguna carpeta")
+            return
+        }
+        Thread {
+            try {
+                val destino = File(activity.filesDir, "models")
+                destino.mkdirs()
+                val cuenta = longArrayOf(0, 0)
+                copiarArbol(arbol, DocumentsContract.getTreeDocumentId(arbol), destino, cuenta)
+                if (!File(destino, "translategemma-4b-it.Q4_K_M.gguf").isFile) {
+                    invoke.reject("En esa carpeta no esta translategemma-4b-it.Q4_K_M.gguf")
+                    return@Thread
+                }
+                val r = JSObject()
+                r.put("archivos", cuenta[0])
+                r.put("mb", cuenta[1] / 1048576.0)
+                invoke.resolve(r)
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "Error al copiar los modelos")
+            }
+        }.start()
+    }
+
+    private fun copiarArbol(arbol: Uri, docId: String, destino: File, cuenta: LongArray) {
+        val hijos = DocumentsContract.buildChildDocumentsUriUsingTree(arbol, docId)
+        val columnas = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        activity.contentResolver.query(hijos, columnas, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                val nombre = c.getString(1)
+                if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    val sub = File(destino, nombre)
+                    sub.mkdirs()
+                    copiarArbol(arbol, id, sub, cuenta)
+                } else {
+                    val origen = DocumentsContract.buildDocumentUriUsingTree(arbol, id)
+                    activity.contentResolver.openInputStream(origen)?.use { entrada ->
+                        File(destino, nombre).outputStream().use { salida ->
+                            cuenta[1] += entrada.copyTo(salida, 1 shl 20)
+                        }
+                    }
+                    cuenta[0]++
+                }
+            }
+        }
+    }
     // Deteccion de idioma sin internet (ML Kit Language ID): el mas probable entre los 8 de la app.
     private val idiomas = setOf("es", "en", "de", "fr", "it", "ja", "zh", "pt")
     private val identificador by lazy {
