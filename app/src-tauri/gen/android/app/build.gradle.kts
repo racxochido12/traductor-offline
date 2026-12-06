@@ -40,7 +40,7 @@ android {
         }
         getByName("release") {
             optimization {
-               enable = true
+               enable = false
             }
             proguardFiles(
                 *fileTree(".") {
@@ -113,6 +113,9 @@ android {
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
+            // Sin R8: renombra clases internas de ML Kit y rompe el OCR
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

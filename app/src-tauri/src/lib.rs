@@ -388,6 +388,27 @@ async fn iniciar_motor_movil(app: tauri::AppHandle) -> Result<String, String> {
         Err("Solo disponible en Android".into())
     }
 }
+/// Android: el plugin abre la galeria y lee la imagen con ML Kit.
+#[tauri::command]
+async fn elegir_imagen_movil(app: tauri::AppHandle, idioma: String) -> Result<OcrRespuesta, String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        let h = app.state::<OcrMovil>().0.clone();
+        let datos = serde_json::json!({ "idioma": idioma });
+        return tauri::async_runtime::spawn_blocking(move || {
+            h.run_mobile_plugin::<OcrRespuesta>("elegirImagen", datos)
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, idioma);
+        Err("Solo disponible en Android".into())
+    }
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -401,7 +422,7 @@ pub fn run() {
             *app.state::<Servicios>().estado.lock().unwrap() = estado;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil, leer_imagen_movil, detectar_idioma_movil, importar_modelos_movil, iniciar_motor_movil])
+        .invoke_handler(tauri::generate_handler![estado_servicios, configurar_modelos, transcribir_movil, hablar_movil, leer_imagen_movil, detectar_idioma_movil, importar_modelos_movil, iniciar_motor_movil, elegir_imagen_movil])
         .build(tauri::generate_context!())
         .expect("error al iniciar Traductor Offline")
         .run(|app, evento| {

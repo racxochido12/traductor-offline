@@ -233,3 +233,13 @@ export async function detectarIdiomaMovil(texto: string): Promise<string> {
   }
   return detectarMovil(texto);
 }
+// ---------- Galeria desde el plugin (Android) ----------
+export async function elegirYLeerImagenMovil(idioma: string): Promise<ResultadoOcr | null> {
+  try {
+    const r = await invoke<{ texto: string; modelo: string; ms: number }>("elegir_imagen_movil", { idioma });
+    return { texto: r.texto, modelo_ocr: r.modelo, confianza: -1, ms: r.ms };
+  } catch (e) {
+    if (String(e).includes("CANCELADO")) return null;
+    throw new Error(String(e));
+  }
+}

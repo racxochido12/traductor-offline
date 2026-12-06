@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import Historial from "./Historial";
-import { esAndroid } from "./motorMovil";
+import { elegirYLeerImagenMovil, esAndroid } from "./motorMovil";
 import PantallaModelos from "./PantallaModelos";
 import { invoke } from "@tauri-apps/api/core";
 import { guardarHistorial, hablar, leerImagen, marcarFavorito, obtenerIdiomas, obtenerSalud, transcribir, traducir, type Entrada, type Idioma, type Salud } from "./api";
@@ -200,6 +200,22 @@ export default function App() {
     }
   };
 
+  // Android: el plugin abre la galeria y lee la imagen (el selector del WebView pierde el resultado)
+  const elegirImagenAndroid = async () => {
+    setError(null);
+    setLeyendo(true);
+    try {
+      const r = await elegirYLeerImagenMovil(origen);
+      if (!r) return;
+      setInfoOcr(`OCR ${r.modelo_ocr} \u00B7 ${r.ms} ms`);
+      if (r.texto) setTexto(r.texto.slice(0, MAX));
+      else setError("No se encontr\u00F3 texto en la imagen");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLeyendo(false);
+    }
+  };
   // Pegar una captura con Ctrl + V en cualquier parte de la app
   useEffect(() => {
     const alPegar = (e: ClipboardEvent) => {
@@ -358,7 +374,7 @@ export default function App() {
                 }}
               />
               <button
-                onClick={() => inputImagen.current?.click()}
+                onClick={() => (esAndroid ? elegirImagenAndroid() : inputImagen.current?.click())}
                 disabled={leyendo}
                 title={esAndroid ? "Leer texto de una imagen" : "Leer texto de una imagen (también puedes pegar una captura con Ctrl + V o arrastrar una imagen)"}
                 className="rounded-full px-3 py-1 text-sm border border-zinc-700 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-40"

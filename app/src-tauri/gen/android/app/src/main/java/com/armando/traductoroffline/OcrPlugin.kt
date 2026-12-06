@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.Log
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -38,6 +39,11 @@ class DetectarArgs {
     var texto: String = ""
 }
 
+@InvokeArg
+class ElegirArgs {
+    var idioma: String = "auto"
+}
+
 @TauriPlugin
 class OcrPlugin(private val activity: Activity) : Plugin(activity) {
     private val latino: TextRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -48,6 +54,67 @@ class OcrPlugin(private val activity: Activity) : Plugin(activity) {
     private fun tieneKana(s: String) = s.any { it in '\u3040'..'\u30FF' }
     private fun cuentaCjk(s: String) = s.count { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF' }
 
+    // Galeria desde el plugin: el selector del WebView pierde el resultado cuando Android
+    // recrea la pantalla (la app ocupa mucha memoria). Este mecanismo si sobrevive.
+    private var idiomaPendiente = "auto"
+
+    @Command
+    fun elegirImagen(invoke: Invoke) {
+        Log.i("OcrPlugin", "elegirImagen: abriendo galeria")
+        idiomaPendiente = invoke.parseArgs(ElegirArgs::class.java).idioma
+        val intent = Intent(Intent.ACTION_GET_CONTENT)
+        intent.type = "image/*"
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        startActivityForResult(invoke, intent, "alElegirImagen")
+    }
+
+    @ActivityCallback
+    fun alElegirImagen(invoke: Invoke, result: ActivityResult) {
+        Log.i("OcrPlugin", "alElegirImagen code=" + result.resultCode + " data=" + result.data + " uri=" + result.data?.data + " clip=" + result.data?.clipData)
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.reject("CANCELADO")
+            return
+        }
+        Thread {
+            try {
+                val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw Exception("No se pudo abrir la imagen")
+                invoke.resolve(ocrDeBytes(bytes, idiomaPendiente))
+            } catch (e: Exception) {
+                Log.e("OcrPlugin", "Fallo de OCR", e); invoke.reject(e.toString() + " @ " + e.stackTrace.take(4).joinToString(" | "))
+            }
+        }.start()
+    }
+
+    private fun ocrDeBytes(bytes: ByteArray, idioma: String): JSObject {
+        val inicio = System.currentTimeMillis()
+        var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw Exception("No se pudo abrir la imagen")
+        val lado = maxOf(bmp.width, bmp.height)
+        if (lado > 2400) {
+            val f = 2400f / lado
+            bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * f).toInt(), (bmp.height * f).toInt(), true)
+        }
+        val img = InputImage.fromBitmap(bmp, 0)
+        var modelo = "latino"
+        var texto: String
+        when (idioma) {
+            "ja" -> { modelo = "ja"; texto = leerCon(japones, img) }
+            "zh" -> { modelo = "zh"; texto = leerCon(chino, img) }
+            "auto" -> {
+                texto = leerCon(latino, img)
+                val ja = leerCon(japones, img)
+                if (tieneKana(ja)) { modelo = "ja"; texto = ja }
+                else if (cuentaCjk(ja) >= 2) { modelo = "zh"; texto = leerCon(chino, img) }
+            }
+            else -> texto = leerCon(latino, img)
+        }
+        val r = JSObject()
+        r.put("texto", texto)
+        r.put("modelo", modelo)
+        r.put("ms", System.currentTimeMillis() - inicio)
+        return r
+    }
     // Importar modelos: el usuario elige una carpeta (por ejemplo Descargas/models-android)
     // y se copia todo su contenido a la memoria interna de la app (files/models).
     @Command
@@ -175,7 +242,7 @@ class OcrPlugin(private val activity: Activity) : Plugin(activity) {
                 r.put("ms", System.currentTimeMillis() - inicio)
                 invoke.resolve(r)
             } catch (e: Exception) {
-                invoke.reject(e.message ?: "Error de OCR")
+                Log.e("OcrPlugin", "Fallo de OCR", e); invoke.reject(e.toString() + " @ " + e.stackTrace.take(4).joinToString(" | "))
             }
         }.start()
     }
